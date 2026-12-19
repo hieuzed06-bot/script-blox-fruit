@@ -40,6 +40,11 @@ local ESPConfig = {
     Enabled     = false,       -- Toggle for ESP
     MaxDistance = 500,         -- Default max distance for ESP (slider range 100–1000)
 }
+local RangeCircleConfig = {
+    Enabled = false,
+    Transparency = 0.65, -- 0 = opaque, 1 = invisible
+}
+local RangeCirclePart = nil
 local State = {
     Enabled         = false,
     TrackEnabled    = false,
@@ -153,6 +158,44 @@ local function trackTarget()
     end
 end
 table.insert(Connections, RunService.RenderStepped:Connect(trackTarget))
+
+-- World-space range indicator. Its horizontal radius always matches Config.MAX_RANGE.
+local function updateRangeCircle()
+    local root = State.HumanoidRootPart
+    if not RangeCircleConfig.Enabled or not root or not root.Parent then
+        if RangeCirclePart then
+            RangeCirclePart:Destroy()
+            RangeCirclePart = nil
+        end
+        return
+    end
+
+    if not RangeCirclePart then
+        local circle = Instance.new("Part")
+        circle.Name = "KillAuraRangeCircle"
+        circle.Shape = Enum.PartType.Cylinder
+        circle.Anchored = true
+        circle.CanCollide = false
+        circle.CanTouch = false
+        circle.CanQuery = false
+        circle.CastShadow = false
+        circle.Material = Enum.Material.Neon
+        circle.Color = Color3.fromRGB(255, 0, 0)
+        circle.Transparency = RangeCircleConfig.Transparency
+        circle.Size = Vector3.new(0.12, Config.MAX_RANGE * 2, Config.MAX_RANGE * 2)
+        circle.Parent = Workspace
+        RangeCirclePart = circle
+    end
+
+    local diameter = Config.MAX_RANGE * 2
+    RangeCirclePart.Size = Vector3.new(0.12, diameter, diameter)
+    RangeCirclePart.Transparency = RangeCircleConfig.Transparency
+    RangeCirclePart.CFrame =
+        CFrame.new(root.Position.X, root.Position.Y - root.Size.Y / 2 + 0.08, root.Position.Z)
+        * CFrame.Angles(0, 0, math.rad(90))
+end
+
+table.insert(Connections, RunService.RenderStepped:Connect(updateRangeCircle))
 
 --------------------------------------------------------------------------------
 -- BOUNDING BOX ESP (2D lines + text + HP bar)
@@ -441,7 +484,7 @@ function UI.createMainGUI()
 
     local mainFrame = Instance.new("Frame")
     mainFrame.Name = "MainFrame"
-    mainFrame.Size = UDim2.new(0, 220, 0, 240)
+    mainFrame.Size = UDim2.new(0, 220, 0, 320)
     mainFrame.Position = UDim2.new(0.4, 0, 0.3, 0)
     mainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
     mainFrame.BorderSizePixel = 0
@@ -594,6 +637,15 @@ function UI.createMainGUI()
         Config.TargetingMode = newOption
     end)
 
+    createToggleRow("RangeCircleToggle", "Range Circle", 5, function(setState)
+        RangeCircleConfig.Enabled = not RangeCircleConfig.Enabled
+        setState(RangeCircleConfig.Enabled)
+        if not RangeCircleConfig.Enabled and RangeCirclePart then
+            RangeCirclePart:Destroy()
+            RangeCirclePart = nil
+        end
+    end)
+
     local distanceLabel = Instance.new("TextLabel")
     distanceLabel.Name = "DistanceLabel"
     distanceLabel.Size = UDim2.new(1, 0, 0, 20)
@@ -603,14 +655,14 @@ function UI.createMainGUI()
     distanceLabel.Font = Enum.Font.Gotham
     distanceLabel.TextSize = 14
     distanceLabel.TextXAlignment = Enum.TextXAlignment.Left
-    distanceLabel.LayoutOrder = 5
+    distanceLabel.LayoutOrder = 6
     distanceLabel.Parent = mainFrame
 
     local sliderRow = Instance.new("Frame")
     sliderRow.Name = "SliderRow"
     sliderRow.Size = UDim2.new(1, 0, 0, 10)
     sliderRow.BackgroundTransparency = 1
-    sliderRow.LayoutOrder = 6
+    sliderRow.LayoutOrder = 7
     sliderRow.Parent = mainFrame
 
     local sliderBG = Instance.new("Frame")
@@ -660,6 +712,80 @@ function UI.createMainGUI()
     UserInputService.InputChanged:Connect(function(input)
         if draggingSlider and input.UserInputType == Enum.UserInputType.MouseMovement then
             updateSlider(input.Position.X)
+        end
+    end)
+
+    -- Kill Aura range slider (separate from the ESP distance slider)
+    local rangeLabel = Instance.new("TextLabel")
+    rangeLabel.Name = "KillAuraRangeLabel"
+    rangeLabel.Size = UDim2.new(1, 0, 0, 20)
+    rangeLabel.BackgroundTransparency = 1
+    rangeLabel.Text = "Kill Aura Range: " .. Config.MAX_RANGE
+    rangeLabel.TextColor3 = Color3.new(1, 1, 1)
+    rangeLabel.Font = Enum.Font.Gotham
+    rangeLabel.TextSize = 14
+    rangeLabel.TextXAlignment = Enum.TextXAlignment.Left
+    rangeLabel.LayoutOrder = 8
+    rangeLabel.Parent = mainFrame
+
+    local rangeSliderRow = Instance.new("Frame")
+    rangeSliderRow.Name = "KillAuraRangeSliderRow"
+    rangeSliderRow.Size = UDim2.new(1, 0, 0, 10)
+    rangeSliderRow.BackgroundTransparency = 1
+    rangeSliderRow.LayoutOrder = 9
+    rangeSliderRow.Parent = mainFrame
+
+    local rangeSliderBG = Instance.new("Frame")
+    rangeSliderBG.Name = "KillAuraRangeSliderBG"
+    rangeSliderBG.Size = UDim2.new(1, 0, 1, 0)
+    rangeSliderBG.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    rangeSliderBG.BorderSizePixel = 0
+    rangeSliderBG.Parent = rangeSliderRow
+
+    local rangePct = (Config.MAX_RANGE - 1) / 99
+    local rangeSliderFill = Instance.new("Frame")
+    rangeSliderFill.Name = "KillAuraRangeSliderFill"
+    rangeSliderFill.Size = UDim2.new(rangePct, 0, 1, 0)
+    rangeSliderFill.BackgroundColor3 = Color3.fromRGB(0, 180, 0)
+    rangeSliderFill.BorderSizePixel = 0
+    rangeSliderFill.Parent = rangeSliderBG
+
+    local rangeSliderKnob = Instance.new("TextButton")
+    rangeSliderKnob.Name = "KillAuraRangeSliderKnob"
+    rangeSliderKnob.Size = UDim2.new(0, 12, 1, 0)
+    rangeSliderKnob.Position = UDim2.new(rangePct, -6, 0, 0)
+    rangeSliderKnob.BackgroundColor3 = Color3.new(1, 1, 1)
+    rangeSliderKnob.BorderSizePixel = 0
+    rangeSliderKnob.Text = ""
+    rangeSliderKnob.Parent = rangeSliderBG
+
+    local draggingRangeSlider = false
+    local function updateRangeSlider(screenX)
+        local width = rangeSliderBG.AbsoluteSize.X
+        if width <= 0 then return end
+        local relX = math.clamp(screenX - rangeSliderBG.AbsolutePosition.X, 0, width)
+        local pct = relX / width
+        Config.MAX_RANGE = math.clamp(math.floor(1 + pct * 99 + 0.5), 1, 100)
+        local normalized = (Config.MAX_RANGE - 1) / 99
+        rangeSliderFill.Size = UDim2.new(normalized, 0, 1, 0)
+        rangeSliderKnob.Position = UDim2.new(normalized, -6, 0, 0)
+        rangeLabel.Text = "Kill Aura Range: " .. Config.MAX_RANGE
+    end
+
+    rangeSliderBG.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            draggingRangeSlider = true
+            updateRangeSlider(input.Position.X)
+        end
+    end)
+    rangeSliderBG.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            draggingRangeSlider = false
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if draggingRangeSlider and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            updateRangeSlider(input.Position.X)
         end
     end)
 
@@ -790,6 +916,12 @@ local function cleanup()
     -- Remove all bounding boxes
     for mob, _ in pairs(MobESPBoxes) do
         removeBox(mob)
+    end
+
+    -- Remove the range indicator
+    if RangeCirclePart then
+        RangeCirclePart:Destroy()
+        RangeCirclePart = nil
     end
 
     _G.KillAuraCleanup = nil
